@@ -77,11 +77,7 @@ make dist       # git archive 打源码包
 
 ## CI
 
-`deploy/github-release-workflow.yml` 是现成的 GitHub Actions 发布工作流（打 `v*` tag 自动构建多平台二进制并挂到 Release）。因当前推送用的 Token 没有 `workflow` 权限，未放进 `.github/workflows/`；需要时复制过去即可：
-
-```bash
-mkdir -p .github/workflows && cp deploy/github-release-workflow.yml .github/workflows/release.yml
-```
+`.github/workflows/release.yml`：推送 `v*` tag 时自动构建 Linux/macOS（amd64+arm64）二进制并挂到对应 GitHub Release，也可在 Actions 页面手动触发。
 
 ## License
 
