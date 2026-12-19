@@ -229,6 +229,23 @@ pre .lw{color:#ffd58a;text-shadow:0 0 8px rgba(255,194,77,.5)}
 .bk .row .n{flex:1;font-family:var(--mono);font-size:12px;color:#c8f0ff;letter-spacing:.03em;text-shadow:0 0 10px rgba(79,227,255,.3)}
 .bk .row .t{color:#86aac6;font:11px var(--mono);width:150px}
 .bk .row .s{color:#86aac6;font:11px var(--mono);width:64px;text-align:right}
+.ev{
+  overflow:hidden;border:1px solid var(--edge);border-radius:6px;
+  background:linear-gradient(155deg, rgba(70,140,200,.26), rgba(8,20,36,.4));
+  backdrop-filter:blur(18px) saturate(150%);-webkit-backdrop-filter:blur(18px) saturate(150%);
+  box-shadow:0 1px 0 rgba(255,255,255,.14) inset, 0 14px 34px rgba(0,0,0,.4);
+  clip-path:polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%);
+}
+.ev .row{display:flex;align-items:flex-start;gap:10px;padding:10px 14px;border-top:1px solid rgba(120,220,255,.12);font-size:13px}
+.ev .row:first-child{border-top:none}
+.ev .row .tm{color:#86aac6;font:11px var(--mono);width:138px;flex:none;white-space:nowrap}
+.ev .row .evn{font:700 11px var(--mono);padding:2px 7px;border:1px solid rgba(120,220,255,.35);border-radius:3px;color:var(--cy2);white-space:nowrap}
+.ev .row .src{font:11px var(--mono);color:#86aac6;width:72px;flex:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ev .row .msg{flex:1;min-width:0;color:#c8f0ff;font:12px/1.5 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+.ev .row.warn .evn{color:#ffd58a;border-color:rgba(255,194,77,.55);text-shadow:0 0 8px rgba(255,194,77,.45)}
+.ev .row.err .evn{color:#ff8fa4;border-color:rgba(255,93,122,.6);text-shadow:0 0 8px rgba(255,93,122,.55)}
+.ev .row.err .msg{color:#ffc2cc}
+.ev .empty{padding:14px;color:var(--dim);font:12px var(--mono)}
 
 /* ============ Toast / 日志弹窗 ============ */
 #toast{
@@ -1112,17 +1129,24 @@ body[data-skin="rock"] #f_preview{border-color:#16293a;background:#0f1c29}
     <button class="sk" data-skin="rock">岩石</button>
   </div>
   <span class="chip" id="clock">NOW --:--:--</span>
+  <button onclick="toggleEvents()" id="evbtn">◔ 最近事件</button>
   <button onclick="load()">↻ 刷新</button>
   <button onclick="openAdd()">＋ 添加脚本</button>
   <button onclick="openImport()">⤓ 导入脚本</button>
   <button class="pri" onclick="doBackup()" id="bkbtn">⟐ 立即备份</button>
 </header>
-<main>
+<main id="view-home">
   <div class="grid" id="grid"></div>
 
   <div class="sec">
     <h2>备份档案 <span class="sub" id="bkinfo"></span></h2>
     <div class="bk" id="bkl"></div>
+  </div>
+</main>
+<main id="view-events" style="display:none">
+  <div class="sec" style="margin-top:0">
+    <h2>最近事件 <span class="sub" id="evinfo"></span></h2>
+    <div class="ev" id="evl"></div>
   </div>
 </main>
 
@@ -1162,7 +1186,7 @@ body[data-skin="rock"] #f_preview{border-color:#16293a;background:#0f1c29}
 <div id="toast"></div>
 
 <script>
-let STATE=null, curLog=null;
+let STATE=null, curLog=null, VIEW='home';
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function toast(msg,err){const t=document.getElementById('toast');t.textContent=msg;t.className='show'+(err?' err':'');clearTimeout(t._h);t._h=setTimeout(()=>t.className='',3500)}
 function badge(it){
@@ -1260,6 +1284,28 @@ function render(){
       <button onclick="restore('${esc(b.name)}')">恢复</button>
       <button class="danger" onclick="delBackup('${esc(b.name)}')">删除</button>
     </div>`).join('') : '<div class="row"><span class="n" style="color:var(--dim)">// 还没有备份</span></div>';
+}
+function toggleEvents(){
+  VIEW=VIEW==='events'?'home':'events';
+  document.getElementById('view-home').style.display=VIEW==='events'?'none':'';
+  document.getElementById('view-events').style.display=VIEW==='events'?'':'none';
+  document.getElementById('evbtn').textContent=VIEW==='events'?'◈ 控制台':'◔ 最近事件';
+  if(VIEW==='events')loadEvents();
+}
+async function loadEvents(){
+  try{
+    const r=await fetch('/api/events?limit=100');const j=await r.json();
+    const es=(j.events||[]).slice().reverse();
+    document.getElementById('evinfo').textContent=`${es.length} 条 · 最新在前`;
+    document.getElementById('evl').innerHTML= es.length ? es.map(e=>{
+      const sev=String(e.severity||'').toLowerCase();
+      const ev=String(e.event||'');
+      const cls=(sev==='error'||sev==='critical'||/failed|error/.test(ev))?' err':((sev==='warning'||sev==='warn')?' warn':'');
+      const msg=e.msg||[e.title,e.description].filter(Boolean).join('\n');
+      const id=e.id?`<span class="src" title="${esc(e.id)}">#${esc(e.id)}</span>`:'';
+      return `<div class="row${cls}"><span class="tm">${esc(e.time||'')}</span><span class="evn">${esc(ev||'event')}</span><span class="src">${esc(e.source||'—')}</span>${id}<span class="msg">${esc(msg||'—')}</span></div>`;
+    }).join('') : '<div class="empty">// 还没有事件</div>';
+  }catch(e){document.getElementById('evl').innerHTML='<div class="empty">加载失败: '+esc(e)+'</div>'}
 }
 async function load(){
   try{const r=await fetch('/api/state');STATE=await r.json();render()}catch(e){document.getElementById('sub').textContent='LINK ERROR: '+e}
@@ -1443,7 +1489,7 @@ function setSkin(k){
 document.querySelectorAll('#skins .sk').forEach(b=>b.addEventListener('click',()=>setSkin(b.dataset.skin)));
 setSkin((()=>{try{return localStorage.getItem('sp_skin')||'glass'}catch(e){return 'glass'}})());
 load();tick();setInterval(tick,1000);
-setInterval(()=>{if(!document.hidden&&!curLog)load()},5000);
+setInterval(()=>{if(!document.hidden&&!curLog){if(VIEW==='events')loadEvents();else load()}},5000);
 </script>
 </body>
 </html>
