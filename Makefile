@@ -44,6 +44,7 @@ install: build
 	cp -f templates/* /vol1/scripts/templates/
 	@test -f /vol1/scripts/panel.json || cp examples/panel.json /vol1/scripts/panel.json
 	install -m 644 deploy/scripts-panel.service /etc/systemd/system/scripts-panel.service
+	install -m 644 deploy/panel-alert@.service /etc/systemd/system/panel-alert@.service
 	systemctl daemon-reload
 	systemctl enable --now scripts-panel
 

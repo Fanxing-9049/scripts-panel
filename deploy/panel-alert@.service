@@ -1,0 +1,8 @@
+[Unit]
+Description=scripts-panel failure alert (%i)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/vol1/scripts/bin/scripts-panel -config /vol1/scripts/panel.json -alert %i

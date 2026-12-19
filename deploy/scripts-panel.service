@@ -1,6 +1,7 @@
 [Unit]
 Description=Scripts Panel (脚本管理面板)
 After=network.target
+OnFailure=panel-alert@%n.service
 
 [Service]
 Type=simple

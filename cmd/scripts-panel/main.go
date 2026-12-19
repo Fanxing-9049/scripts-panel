@@ -28,18 +28,18 @@ import (
 var assets embed.FS
 
 type Item struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	Desc     string `json:"desc"`
-	Type     string `json:"type"` // systemd | process | cron
-	Unit     string `json:"unit,omitempty"`
-	Schedule string `json:"schedule,omitempty"`
-	Match    string `json:"match,omitempty"`
-	Cmd      string `json:"cmd,omitempty"`
-	StopCmd  string `json:"stop_cmd,omitempty"`
-	LogGlob  string `json:"log_glob,omitempty"`
-	Script   string `json:"script,omitempty"`
-	Lang     string `json:"lang,omitempty"`
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	Desc       string `json:"desc"`
+	Type       string `json:"type"` // systemd | process | cron
+	Unit       string `json:"unit,omitempty"`
+	Schedule   string `json:"schedule,omitempty"`
+	Match      string `json:"match,omitempty"`
+	Cmd        string `json:"cmd,omitempty"`
+	StopCmd    string `json:"stop_cmd,omitempty"`
+	LogGlob    string `json:"log_glob,omitempty"`
+	Script     string `json:"script,omitempty"`
+	Lang       string `json:"lang,omitempty"`
 	Managed    bool   `json:"managed,omitempty"`
 	Imported   bool   `json:"imported,omitempty"`
 	CronManual bool   `json:"cron_manual,omitempty"`
@@ -48,11 +48,12 @@ type Item struct {
 }
 
 type Config struct {
-	Title      string `json:"title"`
-	Port       int    `json:"port"`
-	ScriptsDir string `json:"scripts_dir"`
-	BackupDir  string `json:"backup_dir"`
-	Items      []Item `json:"items"`
+	Title         string `json:"title"`
+	Port          int    `json:"port"`
+	ScriptsDir    string `json:"scripts_dir"`
+	BackupDir     string `json:"backup_dir"`
+	WebhookConfig string `json:"webhook_config,omitempty"`
+	Items         []Item `json:"items"`
 }
 
 type ItemState struct {
@@ -585,8 +586,11 @@ func writeJSON(w http.ResponseWriter, v any) {
 
 func main() {
 	var listen string
+	var alertUnit, alertMsg string
 	flag.StringVar(&cfgPath, "config", "/vol1/scripts/panel.json", "配置文件路径")
 	flag.StringVar(&listen, "listen", "", "监听地址，如 :8799（默认取配置里的 port）")
+	flag.StringVar(&alertUnit, "alert", "", "发送 systemd 失败告警（传入 unit 名）")
+	flag.StringVar(&alertMsg, "alert-msg", "", "告警附加信息")
 	flag.Parse()
 
 	b, err := os.ReadFile(cfgPath)
@@ -598,6 +602,10 @@ func main() {
 	}
 	if cfg.BackupDir == "" {
 		cfg.BackupDir = filepath.Join(cfg.ScriptsDir, "backups")
+	}
+	if alertUnit != "" {
+		runAlert(alertUnit, alertMsg)
+		return
 	}
 	if listen == "" {
 		port := cfg.Port
@@ -630,14 +638,18 @@ func main() {
 		w.Header().Set("Cache-Control", "public, max-age=86400")
 		_, _ = w.Write(img)
 	})
+	mux.HandleFunc("/api/webhook", handleWebhook)
+	mux.HandleFunc("/api/events", handleEvents)
 	mux.HandleFunc("/api/state", func(w http.ResponseWriter, r *http.Request) {
+		wh := loadWebhook()
 		writeJSON(w, map[string]any{
-			"title":   cfg.Title,
-			"time":    time.Now().Format("2006-01-02 15:04:05"),
-			"items":   collectAll(),
-			"backups": listBackups(),
+			"title":       cfg.Title,
+			"time":        time.Now().Format("2006-01-02 15:04:05"),
+			"items":       collectAll(),
+			"backups":     listBackups(),
 			"scripts_dir": cfg.ScriptsDir,
 			"backup_dir":  cfg.BackupDir,
+			"webhook":     map[string]any{"enabled": wh.Enabled},
 		})
 	})
 	mux.HandleFunc("/api/log", func(w http.ResponseWriter, r *http.Request) {

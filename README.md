@@ -43,6 +43,7 @@ cp examples/panel.json /vol1/scripts/panel.json
 2. **导入已有脚本**：按 [`docs/SPEC.md`](docs/SPEC.md) 把脚本放到 `jobs/<id>/main.py|sh`（可带 `job.json`），点「⤓ 导入脚本」，自动探测 crontab/systemd 元数据，展开可预览脚本开头与 `job.json`。
 3. **管理**：卡片显示状态徽章、进度条、日志尾部；支持启动/停止/重启、立即运行、停用/启用 cron（写 `# sp-paused` 注释）、编辑（语法检查后保存，旧版留 `.bak`）、删除（移入 `trash/`）。
 4. **备份**：一键打包 `scripts_dir`（排除 `logs/`、`trash/`）并附带 crontab、受管 systemd unit 快照；可下载、恢复、删除。
+5. **Webhook 事件入口**：`POST /api/webhook`（请求头 `X-Webhook-Token`，JSON `{event,id,msg,source,severity,action}`）会写事件日志并推送 Telegram；`GET /api/events?limit=50` 查看最近事件。可选 `action=restart|start|stop|run` 触发对应条目。webhook 配置通过 `panel.json` 的 `webhook_config` 指向独立 JSON 文件（默认 `scripts_dir/webhook.json`），字段：`enabled`、`token`、`events_file`、`telegram.{bot_token,chat_id,proxy}`。systemd 失败告警：给 unit 加 `OnFailure=panel-alert@%n.service`，模板 `deploy/panel-alert@.service` 调用 `scripts-panel -alert %i`（面板不可达时直接回退发 Telegram）。
 
 ## 目录结构
 
