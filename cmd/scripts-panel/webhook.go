@@ -29,14 +29,28 @@ type WebhookFile struct {
 }
 
 type WebhookEvent struct {
-	Event    string `json:"event"`
-	ID       string `json:"id,omitempty"`
-	Msg      string `json:"msg,omitempty"`
-	Message  string `json:"message,omitempty"`
-	Source   string `json:"source,omitempty"`
-	Severity string `json:"severity,omitempty"`
-	Action   string `json:"action,omitempty"`
-	TS       string `json:"ts,omitempty"`
+	Event       string `json:"event"`
+	ID          string `json:"id,omitempty"`
+	Msg         string `json:"msg,omitempty"`
+	Message     string `json:"message,omitempty"`
+	Title       string `json:"title,omitempty"`
+	Description string `json:"description,omitempty"`
+	Source      string `json:"source,omitempty"`
+	Severity    string `json:"severity,omitempty"`
+	Action      string `json:"action,omitempty"`
+	TS          string `json:"ts,omitempty"`
+	User        *struct {
+		Name string `json:"name"`
+		ID   string `json:"id"`
+	} `json:"user,omitempty"`
+	Item *struct {
+		Name string `json:"name"`
+		ID   string `json:"id"`
+		Type string `json:"type"`
+	} `json:"item,omitempty"`
+	Server *struct {
+		Name string `json:"name"`
+	} `json:"server,omitempty"`
 }
 
 type EventRecord struct {
@@ -222,6 +236,31 @@ func handleWebhook(w http.ResponseWriter, r *http.Request) {
 	}
 	if ev.Msg == "" {
 		ev.Msg = ev.Message
+	}
+	if ev.Msg == "" {
+		ev.Msg = strings.TrimSpace(ev.Title)
+		if ev.Description != "" {
+			if ev.Msg != "" {
+				ev.Msg += "\n"
+			}
+			ev.Msg += ev.Description
+		}
+	}
+	if ev.Source == "" && ev.Server != nil {
+		ev.Source = ev.Server.Name
+	}
+	if ev.ID == "" && ev.Item != nil {
+		if ev.Item.Name != "" {
+			ev.ID = ev.Item.Name
+		} else {
+			ev.ID = ev.Item.ID
+		}
+	}
+	if ev.Msg != "" && ev.Item != nil && ev.Item.Name != "" && !strings.Contains(ev.Msg, ev.Item.Name) {
+		ev.Msg += "\nitem: " + ev.Item.Name
+	}
+	if ev.User != nil && ev.User.Name != "" {
+		ev.Msg += "\nuser: " + ev.User.Name
 	}
 	now := time.Now()
 	rec := EventRecord{
