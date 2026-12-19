@@ -58,7 +58,7 @@ examples/            空 panel.json 示例
 
 ```bash
 make build      # 本机编译
-make build-all  # 交叉编译 linux/darwin/windows amd64+arm64
+make build-all  # 交叉编译 linux/darwin amd64+arm64（依赖 crontab/systemd，仅类 Unix）
 make vet
 make dist       # git archive 打源码包
 ```

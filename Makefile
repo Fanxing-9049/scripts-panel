@@ -14,14 +14,13 @@ build:
 	@mkdir -p bin
 	$(BUILD) -o bin/$(BIN) ./cmd/scripts-panel
 
-## 交叉编译（Linux amd64/arm64、macOS amd64/arm64、Windows amd64）
+## 交叉编译（Linux amd64/arm64、macOS amd64/arm64；面板依赖 crontab/systemd，仅支持类 Unix）
 build-all:
 	@mkdir -p $(DIST)
 	GOOS=linux   GOARCH=amd64 $(BUILD) -o $(DIST)/$(BIN)-linux-amd64 ./cmd/scripts-panel
 	GOOS=linux   GOARCH=arm64 $(BUILD) -o $(DIST)/$(BIN)-linux-arm64 ./cmd/scripts-panel
 	GOOS=darwin  GOARCH=amd64 $(BUILD) -o $(DIST)/$(BIN)-darwin-amd64 ./cmd/scripts-panel
 	GOOS=darwin  GOARCH=arm64 $(BUILD) -o $(DIST)/$(BIN)-darwin-arm64 ./cmd/scripts-panel
-	GOOS=windows GOARCH=amd64 $(BUILD) -o $(DIST)/$(BIN)-windows-amd64.exe ./cmd/scripts-panel
 
 ## 本地试跑（用示例配置，端口 8799，数据目录 /vol1/scripts）
 run: build
