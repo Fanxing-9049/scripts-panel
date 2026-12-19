@@ -1,0 +1,7 @@
+{
+ "title": "脚本管理面板",
+ "port": 8799,
+ "scripts_dir": "/vol1/scripts",
+ "backup_dir": "/vol1/scripts/backups",
+ "items": []
+}

@@ -1,0 +1,11 @@
+{
+  "id": "my-job",
+  "name": "我的任务",
+  "desc": "一句话说明这个脚本做什么",
+  "type": "cron",
+  "schedule": "0 4 * * *",
+  "lang": "python",
+  "venv": false,
+  "env": {},
+  "log": "/vol1/scripts/logs/my-job.log"
+}

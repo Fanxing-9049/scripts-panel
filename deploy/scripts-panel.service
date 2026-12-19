@@ -1,0 +1,15 @@
+[Unit]
+Description=Scripts Panel (脚本管理面板)
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/vol1/scripts/bin/scripts-panel -config /vol1/scripts/panel.json
+KillMode=process
+Restart=always
+RestartSec=3
+StandardOutput=append:/vol1/scripts/panel.log
+StandardError=append:/vol1/scripts/panel.log
+
+[Install]
+WantedBy=multi-user.target
