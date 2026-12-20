@@ -549,6 +549,43 @@ func deleteItem(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, resp)
 }
 
+// handleItemVisibility 从面板移出/恢复条目；只改 panel.json 的 hidden 标记，不删除脚本或 unit。
+func handleItemVisibility(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST only", 405)
+		return
+	}
+	id := r.URL.Query().Get("id")
+	hide := r.URL.Query().Get("hide") != "0"
+	mu.Lock()
+	defer mu.Unlock()
+	idx := -1
+	for i, it := range cfg.Items {
+		if it.ID == id {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		writeJSON(w, map[string]any{"ok": false, "error": "未知脚本 id"})
+		return
+	}
+	it := &cfg.Items[idx]
+	if hide && !it.Hidden {
+		st := collectOne(*it, time.Now())
+		if st.State == "running" || st.State == "scheduled" {
+			writeJSON(w, map[string]any{"ok": false, "error": "脚本仍在运行或定时启用，请先停止/停用再移出面板"})
+			return
+		}
+	}
+	it.Hidden = hide
+	if err := saveConfig(); err != nil {
+		writeJSON(w, map[string]any{"ok": false, "error": "写 panel.json 失败: " + err.Error()})
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true, "id": id, "hidden": hide, "item": *it})
+}
+
 // handleTemplate 预览「添加脚本」将生成的入口文件内容
 func handleTemplate(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()

@@ -44,6 +44,7 @@ type Item struct {
 	Imported   bool   `json:"imported,omitempty"`
 	CronManual bool   `json:"cron_manual,omitempty"`
 	CronPaused bool   `json:"cron_paused,omitempty"`
+	Hidden     bool   `json:"hidden,omitempty"`
 	Created    string `json:"created,omitempty"`
 }
 
@@ -703,6 +704,7 @@ func main() {
 		writeJSON(w, map[string]any{"ok": false, "error": "未知脚本 id"})
 	})
 	mux.HandleFunc("/api/items", handleItems)
+	mux.HandleFunc("/api/items/visibility", handleItemVisibility)
 	mux.HandleFunc("/api/import/scan", handleImportScan)
 	mux.HandleFunc("/api/import", handleImport)
 	mux.HandleFunc("/api/template", handleTemplate)

@@ -1150,6 +1150,11 @@ body[data-skin="rock"] #f_preview{border-color:#16293a;background:#0f1c29}
 <main id="view-home">
   <div class="grid" id="grid"></div>
 
+  <div class="sec" id="hiddensec" style="display:none">
+    <h2>已移出面板 <span class="sub" id="hiddeninfo"></span></h2>
+    <div class="bk" id="hiddenl"></div>
+  </div>
+
   <div class="sec">
     <h2>备份档案 <span class="sub" id="bkinfo"></span></h2>
     <div class="bk" id="bkl"></div>
@@ -1243,6 +1248,7 @@ function card(it){
   }
   acts.push(`<button onclick="openLog('${it.id}','${esc(it.name)}')">日志</button>`);
   if(it.script && it.script.indexOf('/vol1/scripts/jobs/')===0) acts.push(`<button onclick="openEdit('${it.id}','${esc(it.name)}')">编辑</button>`);
+  acts.push(`<button onclick="hideItem('${it.id}')">移出面板</button>`);
   if(it.managed) acts.push(`<button class="danger" onclick="delItem('${it.id}')">删除</button>`);
   const meta=[];
   if(it.schedule) meta.push(`<span>CRON <b>${esc(it.schedule)}</b>${it.cron_paused?' (停用)':''}</span>`);
@@ -1286,7 +1292,9 @@ function fmtSize(n){if(n>=1048576)return (n/1048576).toFixed(1)+'M';if(n>=1024)r
 function render(){
   if(!STATE)return;
   document.getElementById('sub').textContent=`SRC ${STATE.scripts_dir} · SYNC ${STATE.time}`;
-  const items=STATE.items||[];
+  const all=STATE.items||[];
+  const items=all.filter(i=>!i.hidden);
+  const hidden=all.filter(i=>i.hidden);
   const run=items.filter(i=>i.state==='running').length;
   const sched=items.filter(i=>i.state==='scheduled').length;
   const stop=items.filter(i=>i.state==='stopped').length;
@@ -1298,6 +1306,20 @@ function render(){
     (stop?`<span class="chip" style="border-color:rgba(255,93,122,.55)">DOWN <b style="color:var(--bad);text-shadow:0 0 10px rgba(255,93,122,.8)">${stop}</b></span>`:'')+
     `<span class="chip">SNAPSHOT <b>${bk?esc(bk.time):'—'}</b></span>`;
   document.getElementById('grid').innerHTML=items.map(card).join('');
+  const hsec=document.getElementById('hiddensec');
+  if(hidden.length){
+    hsec.style.display='';
+    document.getElementById('hiddeninfo').textContent=`${hidden.length} 个 · 只从面板隐藏，脚本/服务文件未删除`;
+    document.getElementById('hiddenl').innerHTML=hidden.map(it=>`<div class="row">
+      <span class="n">▸ ${esc(it.name)} <span style="color:var(--dim)">(${esc(it.id)})</span></span>
+      <span class="t">${typeLabel(it.type)}</span>
+      <span class="s">${esc(it.script||it.unit||'')}</span>
+      <button onclick="unhideItem('${esc(it.id)}')">恢复到面板</button>
+    </div>`).join('');
+  } else {
+    hsec.style.display='none';
+    document.getElementById('hiddenl').innerHTML='';
+  }
   document.getElementById('bkinfo').textContent=`${STATE.backup_dir}`;
   const bks=STATE.backups||[];
   document.getElementById('bkl').innerHTML= bks.length? bks.map(b=>`<div class="row">
@@ -1340,7 +1362,7 @@ function evSev(e){
 }
 function evAction(e){
   if(!STATE)return '';
-  const items=STATE.items||[];
+  const items=(STATE.items||[]).filter(x=>!x.hidden);
   let it=null;
   if(e.event==='systemd.failed') it=items.find(x=>x.type==='systemd'&&x.unit===e.id);
   if(!it&&e.id) it=items.find(x=>x.id===e.id);
@@ -1415,6 +1437,17 @@ async function act(id,a){
   }catch(e){toast('请求失败: '+e,true)}
   setTimeout(load,800);
 }
+async function setItemHidden(id,hide){
+  if(hide&&!confirm(`把 ${id} 从面板移出？\n只隐藏面板条目，不会删除脚本文件、systemd unit 或日志。`))return;
+  try{
+    const r=await fetch('/api/items/visibility?id='+encodeURIComponent(id)+'&hide='+(hide?'1':'0'),{method:'POST'});
+    const j=await r.json();
+    toast(j.ok?(hide?'已移出面板（文件未删除）':'已恢复到面板'):((hide?'移出':'恢复')+'失败: '+(j.error||'')),!j.ok);
+  }catch(e){toast('请求失败: '+e,true)}
+  load();
+}
+function hideItem(id){setItemHidden(id,true)}
+function unhideItem(id){setItemHidden(id,false)}
 async function delItem(id){
   if(!confirm(`删除受管脚本 ${id}？\n会先停止它，cron 行同步移除，文件移到 /vol1/scripts/trash/。`))return;
   try{const r=await fetch('/api/items?id='+encodeURIComponent(id),{method:'DELETE'});const j=await r.json();
