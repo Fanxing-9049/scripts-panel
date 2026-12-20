@@ -26,6 +26,10 @@ type WebhookFile struct {
 	Token      string         `json:"token"`
 	EventsFile string         `json:"events_file,omitempty"`
 	Telegram   TelegramConfig `json:"telegram"`
+	// 推送路由：默认 Info 只落盘，Warning/Error 才推 Telegram
+	NotifyMinSeverity string   `json:"notify_min_severity,omitempty"`
+	NotifyEvents      []string `json:"notify_events,omitempty"`
+	QuietEvents       []string `json:"quiet_events,omitempty"`
 }
 
 type WebhookEvent struct {
@@ -190,6 +194,63 @@ func sendTelegram(tg TelegramConfig, text string) error {
 	return nil
 }
 
+func normalizeSeverity(event, sev string) string {
+	l := strings.ToLower(event)
+	if strings.Contains(l, "failed") || strings.Contains(l, "error") ||
+		strings.Contains(l, "oom") || strings.Contains(l, "die") {
+		return "Error"
+	}
+	switch strings.ToLower(strings.TrimSpace(sev)) {
+	case "error", "critical", "fatal", "err":
+		return "Error"
+	case "warning", "warn":
+		return "Warning"
+	default:
+		return "Info"
+	}
+}
+
+func severityRank(sev string) int {
+	switch strings.ToLower(strings.TrimSpace(sev)) {
+	case "error", "critical", "fatal":
+		return 3
+	case "warning", "warn":
+		return 2
+	default:
+		return 1
+	}
+}
+
+func matchEventPatterns(patterns []string, event string) bool {
+	for _, p := range patterns {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			continue
+		}
+		if p == event {
+			return true
+		}
+		if strings.HasSuffix(p, "*") && strings.HasPrefix(event, strings.TrimSuffix(p, "*")) {
+			return true
+		}
+	}
+	return false
+}
+
+func shouldPushEvent(w WebhookFile, event, severity string) (bool, string) {
+	if matchEventPatterns(w.QuietEvents, event) {
+		return false, "quiet"
+	}
+	min := w.NotifyMinSeverity
+	if min == "" {
+		min = "Warning"
+	}
+	if severityRank(severity) >= severityRank(min) || matchEventPatterns(w.NotifyEvents, event) {
+		return true, ""
+	}
+	return false, "severity"
+}
+
 func handleWebhook(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "POST only", http.StatusMethodNotAllowed)
@@ -263,16 +324,17 @@ func handleWebhook(w http.ResponseWriter, r *http.Request) {
 		ev.Msg += "\nuser: " + ev.User.Name
 	}
 	now := time.Now()
+	sev := normalizeSeverity(ev.Event, ev.Severity)
 	rec := EventRecord{
 		Time:     now.Format("2006-01-02 15:04:05"),
 		Event:    ev.Event,
 		ID:       ev.ID,
 		Msg:      ev.Msg,
 		Source:   ev.Source,
-		Severity: ev.Severity,
+		Severity: sev,
 		Action:   ev.Action,
 	}
-	resp := map[string]any{"ok": true, "event": ev.Event, "telegram": false}
+	resp := map[string]any{"ok": true, "event": ev.Event, "telegram": false, "severity": sev}
 	key := ev.Event + "|" + ev.ID + "|" + ev.Msg
 	if isDuplicate(key, 60*time.Second) {
 		resp["duplicate"] = true
@@ -303,7 +365,7 @@ func handleWebhook(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 	}
-	text := fmt.Sprintf("[scripts-panel] %s", ev.Event)
+	text := fmt.Sprintf("[scripts-panel] [%s] %s", sev, ev.Event)
 	if ev.ID != "" {
 		text += "\nid: " + ev.ID
 	}
@@ -319,6 +381,13 @@ func handleWebhook(w http.ResponseWriter, r *http.Request) {
 	text += "\ntime: " + rec.Time
 	if len(text) > 3800 {
 		text = text[:3800] + "…"
+	}
+	push, why := shouldPushEvent(wh, ev.Event, sev)
+	if !push {
+		resp["telegram_suppressed"] = why
+		appendEvent(wh, rec)
+		writeJSON(w, resp)
+		return
 	}
 	if err := sendTelegram(wh.Telegram, text); err != nil {
 		resp["telegram_error"] = err.Error()
@@ -366,7 +435,7 @@ func runAlert(unit, msg string) {
 	if msg == "" {
 		msg = "systemd unit " + unit + " entered failed state"
 	}
-	ev := WebhookEvent{Event: "systemd.failed", ID: unit, Msg: msg, Source: "systemd"}
+	ev := WebhookEvent{Event: "systemd.failed", ID: unit, Msg: msg, Source: "systemd", Severity: "Error"}
 	payload, _ := json.Marshal(ev)
 	port := cfg.Port
 	if port == 0 {

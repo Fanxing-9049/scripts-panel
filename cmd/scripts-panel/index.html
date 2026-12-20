@@ -246,6 +246,18 @@ pre .lw{color:#ffd58a;text-shadow:0 0 8px rgba(255,194,77,.5)}
 .ev .row.err .evn{color:#ff8fa4;border-color:rgba(255,93,122,.6);text-shadow:0 0 8px rgba(255,93,122,.55)}
 .ev .row.err .msg{color:#ffc2cc}
 .ev .empty{padding:14px;color:var(--dim);font:12px var(--mono)}
+.evbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 12px}
+.evbar input,.evbar select{
+  background:rgba(0,0,0,.35);color:#c8f0ff;border:1px solid rgba(120,220,255,.3);
+  border-radius:5px;padding:6px 9px;font:11px/1.3 var(--mono);outline:none;
+}
+.evbar input{min-width:220px;flex:1;max-width:360px}
+.evbar input:focus,.evbar select:focus{border-color:var(--edge2);box-shadow:0 0 0 2px rgba(79,227,255,.15)}
+.ev .row .acts{display:flex;gap:6px;flex:none;align-items:center}
+.ev .row .acts button{padding:3px 8px;font-size:10px;letter-spacing:.06em}
+.ev .row .sev{font:700 10px/1 var(--mono);padding:3px 6px;border-radius:3px;border:1px solid rgba(120,220,255,.25);color:#9cc2dd;white-space:nowrap}
+.ev .row.warn .sev{color:#ffd58a;border-color:rgba(255,194,77,.5)}
+.ev .row.err .sev{color:#ff8fa4;border-color:rgba(255,93,122,.55)}
 
 /* ============ Toast / 日志弹窗 ============ */
 #toast{
@@ -1146,6 +1158,16 @@ body[data-skin="rock"] #f_preview{border-color:#16293a;background:#0f1c29}
 <main id="view-events" style="display:none">
   <div class="sec" style="margin-top:0">
     <h2>最近事件 <span class="sub" id="evinfo"></span></h2>
+    <div class="evbar">
+      <span class="chip">今日 <b id="ev_today">0</b></span>
+      <span class="chip wa">警告 <b id="ev_warn">0</b></span>
+      <span class="chip" style="border-color:rgba(255,93,122,.55)">错误 <b id="ev_err" style="color:var(--bad)">0</b></span>
+      <select id="ev_sev" onchange="renderEvents()">
+        <option value="">全部级别</option><option value="error">Error</option><option value="warning">Warning</option><option value="info">Info</option>
+      </select>
+      <select id="ev_src" onchange="renderEvents()"><option value="">全部来源</option></select>
+      <input id="ev_q" placeholder="搜索 event / id / msg" oninput="renderEvents()">
+    </div>
     <div class="ev" id="evl"></div>
   </div>
 </main>
@@ -1186,7 +1208,7 @@ body[data-skin="rock"] #f_preview{border-color:#16293a;background:#0f1c29}
 <div id="toast"></div>
 
 <script>
-let STATE=null, curLog=null, VIEW='home';
+let STATE=null, curLog=null, VIEW='home', EVENTS=[];
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function toast(msg,err){const t=document.getElementById('toast');t.textContent=msg;t.className='show'+(err?' err':'');clearTimeout(t._h);t._h=setTimeout(()=>t.className='',3500)}
 function badge(it){
@@ -1292,19 +1314,76 @@ function toggleEvents(){
   document.getElementById('evbtn').textContent=VIEW==='events'?'◈ 控制台':'◔ 最近事件';
   if(VIEW==='events')loadEvents();
 }
+function evSev(e){
+  const ev=String(e.event||'').toLowerCase();
+  if(/failed|error|oom|die/.test(ev))return 'error';
+  const s=String(e.severity||'').toLowerCase();
+  if(s==='error'||s==='critical'||s==='fatal'||s==='err')return 'error';
+  if(s==='warning'||s==='warn')return 'warning';
+  return 'info';
+}
+function evAction(e){
+  if(!STATE)return '';
+  const items=STATE.items||[];
+  let it=null;
+  if(e.event==='systemd.failed') it=items.find(x=>x.type==='systemd'&&x.unit===e.id);
+  if(!it&&e.id) it=items.find(x=>x.id===e.id);
+  if(!it)return '';
+  if(it.type==='cron')return `<button onclick="act('${esc(it.id)}','run')">重跑</button>`;
+  if(it.type==='systemd')return `<button onclick="act('${esc(it.id)}','restart')">重启</button>`;
+  if(it.type==='process')return `<button onclick="act('${esc(it.id)}','${it.state==='running'?'stop':'start'}')">${it.state==='running'?'停止':'启动'}</button>`;
+  return '';
+}
+function renderEvents(){
+  const sev=document.getElementById('ev_sev').value;
+  const src=document.getElementById('ev_src').value;
+  const q=document.getElementById('ev_q').value.trim().toLowerCase();
+  const es=EVENTS;
+  const d0=new Date();
+  const today=`${d0.getFullYear()}-${String(d0.getMonth()+1).padStart(2,'0')}-${String(d0.getDate()).padStart(2,'0')}`;
+  let todayN=0,warnN=0,errN=0;
+  es.forEach(e=>{
+    const s=evSev(e);
+    if(String(e.time||'').startsWith(today))todayN++;
+    if(s==='warning')warnN++;
+    if(s==='error')errN++;
+  });
+  document.getElementById('ev_today').textContent=todayN;
+  document.getElementById('ev_warn').textContent=warnN;
+  document.getElementById('ev_err').textContent=errN;
+  const srcSel=document.getElementById('ev_src');
+  const cur=srcSel.value;
+  const srcs=[...new Set(es.map(e=>e.source).filter(Boolean))].sort();
+  if(srcSel.options.length-1!==srcs.length||!srcs.every(s=>[...srcSel.options].some(o=>o.value===s))){
+    srcSel.innerHTML='<option value="">全部来源</option>'+srcs.map(s=>`<option value="${esc(s)}">${esc(s)}</option>`).join('');
+    srcSel.value=cur;
+  }
+  const f=es.filter(e=>{
+    if(sev&&evSev(e)!==sev)return false;
+    if(src&&e.source!==src)return false;
+    if(q){
+      const hay=[e.event,e.id,e.source,e.msg,e.title,e.description].filter(Boolean).join(' ').toLowerCase();
+      if(!hay.includes(q))return false;
+    }
+    return true;
+  });
+  document.getElementById('evinfo').textContent=`${f.length}/${es.length} 条 · 最新在前`;
+  document.getElementById('evl').innerHTML= f.length ? f.map(e=>{
+    const s=evSev(e);
+    const cls=s==='error'?' err':(s==='warning'?' warn':'');
+    const ev=String(e.event||'');
+    const msg=e.msg||[e.title,e.description].filter(Boolean).join('\n');
+    const id=e.id?`<span class="src" title="${esc(e.id)}">#${esc(e.id)}</span>`:'';
+    const acts=evAction(e);
+    return `<div class="row${cls}"><span class="tm">${esc(e.time||'')}</span><span class="evn">${esc(ev||'event')}</span><span class="sev">${s.toUpperCase()}</span><span class="src">${esc(e.source||'—')}</span>${id}<span class="msg">${esc(msg||'—')}</span>${acts?`<span class="acts">${acts}</span>`:''}</div>`;
+  }).join('') : '<div class="empty">// 没有匹配的事件</div>';
+}
 async function loadEvents(){
   try{
-    const r=await fetch('/api/events?limit=100');const j=await r.json();
-    const es=(j.events||[]).slice().reverse();
-    document.getElementById('evinfo').textContent=`${es.length} 条 · 最新在前`;
-    document.getElementById('evl').innerHTML= es.length ? es.map(e=>{
-      const sev=String(e.severity||'').toLowerCase();
-      const ev=String(e.event||'');
-      const cls=(sev==='error'||sev==='critical'||/failed|error/.test(ev))?' err':((sev==='warning'||sev==='warn')?' warn':'');
-      const msg=e.msg||[e.title,e.description].filter(Boolean).join('\n');
-      const id=e.id?`<span class="src" title="${esc(e.id)}">#${esc(e.id)}</span>`:'';
-      return `<div class="row${cls}"><span class="tm">${esc(e.time||'')}</span><span class="evn">${esc(ev||'event')}</span><span class="src">${esc(e.source||'—')}</span>${id}<span class="msg">${esc(msg||'—')}</span></div>`;
-    }).join('') : '<div class="empty">// 还没有事件</div>';
+    const r=await fetch('/api/events?limit=200');const j=await r.json();
+    EVENTS=(j.events||[]).slice().reverse();
+    if(!STATE)await load();
+    renderEvents();
   }catch(e){document.getElementById('evl').innerHTML='<div class="empty">加载失败: '+esc(e)+'</div>'}
 }
 async function load(){
