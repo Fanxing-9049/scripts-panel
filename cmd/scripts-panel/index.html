@@ -1163,10 +1163,10 @@ body[data-skin="rock"] #f_preview{border-color:#16293a;background:#0f1c29}
       <span class="chip wa">警告 <b id="ev_warn">0</b></span>
       <span class="chip" style="border-color:rgba(255,93,122,.55)">错误 <b id="ev_err" style="color:var(--bad)">0</b></span>
       <select id="ev_sev" onchange="renderEvents()">
-        <option value="">全部级别</option><option value="error">Error</option><option value="warning">Warning</option><option value="info">Info</option>
+        <option value="">全部级别</option><option value="error">错误</option><option value="warning">警告</option><option value="info">信息</option>
       </select>
       <select id="ev_src" onchange="renderEvents()"><option value="">全部来源</option></select>
-      <input id="ev_q" placeholder="搜索 event / id / msg" oninput="renderEvents()">
+      <input id="ev_q" placeholder="搜索事件 / 对象 / 内容" oninput="renderEvents()">
     </div>
     <div class="ev" id="evl"></div>
   </div>
@@ -1314,6 +1314,21 @@ function toggleEvents(){
   document.getElementById('evbtn').textContent=VIEW==='events'?'◈ 控制台':'◔ 最近事件';
   if(VIEW==='events')loadEvents();
 }
+const EV_LABELS={
+  'systemd.failed':'系统服务失败','systemd.recovered':'系统服务已恢复',
+  'docker.die':'容器已退出','docker.oom':'容器内存溢出','docker.restart':'容器已重启','docker.unhealthy':'容器健康检查异常',
+  'vps.resource':'VPS 资源告警','vps.resource.recover':'VPS 资源已恢复','vps.ssh.login':'VPS SSH 登录',
+  'vps.backup.failed':'VPS 备份失败','vps.backup.ok':'VPS 备份完成','vps.tls.renew':'VPS 证书续期','vps.ed2k.new':'VPS 新增 ED2K 链接',
+  'vps.test':'VPS 测试通知','vps.test.warn':'VPS 告警测试',
+  'ingest.alert':'入库告警','ingest.moved':'入库完成','ingest.emby':'Emby 刷新','ingest.test':'入库测试',
+  'jav.strm.filled':'JAV strm 已补全','cron.ok':'定时任务完成','cron.failed':'定时任务失败',
+  'playback.start':'播放开始','playback.stop':'播放停止','playback.pause':'播放暂停','playback.unpause':'播放继续',
+  'library.new':'媒体库新增','system.notificationtest':'系统通知测试'
+};
+const SRC_LABELS={'systemd':'NAS 系统服务','vps-systemd':'VPS 系统服务','nas-docker':'NAS Docker','vps-docker':'VPS Docker','vps':'VPS','ingest':'入库监控','cron':'定时任务','dvmm-watch':'DVMM 上传监控','emby':'Emby'};
+const SEV_LABELS={error:'错误',warning:'警告',info:'信息'};
+function evLabel(e){const k=String(e||'');return EV_LABELS[k]||k||'事件';}
+function srcLabel(s){const k=String(s||'');return SRC_LABELS[k]||k||'—';}
 function evSev(e){
   const ev=String(e.event||'').toLowerCase();
   if(/failed|error|oom|die/.test(ev))return 'error';
@@ -1355,14 +1370,14 @@ function renderEvents(){
   const cur=srcSel.value;
   const srcs=[...new Set(es.map(e=>e.source).filter(Boolean))].sort();
   if(srcSel.options.length-1!==srcs.length||!srcs.every(s=>[...srcSel.options].some(o=>o.value===s))){
-    srcSel.innerHTML='<option value="">全部来源</option>'+srcs.map(s=>`<option value="${esc(s)}">${esc(s)}</option>`).join('');
+    srcSel.innerHTML='<option value="">全部来源</option>'+srcs.map(s=>`<option value="${esc(s)}">${esc(srcLabel(s))}</option>`).join('');
     srcSel.value=cur;
   }
   const f=es.filter(e=>{
     if(sev&&evSev(e)!==sev)return false;
     if(src&&e.source!==src)return false;
     if(q){
-      const hay=[e.event,e.id,e.source,e.msg,e.title,e.description].filter(Boolean).join(' ').toLowerCase();
+      const hay=[e.event,evLabel(e.event),e.id,srcLabel(e.source),e.msg,e.title,e.description].filter(Boolean).join(' ').toLowerCase();
       if(!hay.includes(q))return false;
     }
     return true;
@@ -1375,7 +1390,7 @@ function renderEvents(){
     const msg=e.msg||[e.title,e.description].filter(Boolean).join('\n');
     const id=e.id?`<span class="src" title="${esc(e.id)}">#${esc(e.id)}</span>`:'';
     const acts=evAction(e);
-    return `<div class="row${cls}"><span class="tm">${esc(e.time||'')}</span><span class="evn">${esc(ev||'event')}</span><span class="sev">${s.toUpperCase()}</span><span class="src">${esc(e.source||'—')}</span>${id}<span class="msg">${esc(msg||'—')}</span>${acts?`<span class="acts">${acts}</span>`:''}</div>`;
+    return `<div class="row${cls}"><span class="tm">${esc(e.time||'')}</span><span class="evn" title="${esc(ev)}">${esc(evLabel(ev))}</span><span class="sev">${esc(SEV_LABELS[s]||s)}</span><span class="src">${esc(srcLabel(e.source))}</span>${id}<span class="msg">${esc(msg||'—')}</span>${acts?`<span class="acts">${acts}</span>`:''}</div>`;
   }).join('') : '<div class="empty">// 没有匹配的事件</div>';
 }
 async function loadEvents(){

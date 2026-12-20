@@ -194,6 +194,68 @@ func sendTelegram(tg TelegramConfig, text string) error {
 	return nil
 }
 
+var eventLabels = map[string]string{
+	"systemd.failed":          "系统服务失败",
+	"systemd.recovered":       "系统服务已恢复",
+	"docker.die":              "容器已退出",
+	"docker.oom":              "容器内存溢出",
+	"docker.restart":          "容器已重启",
+	"docker.unhealthy":        "容器健康检查异常",
+	"vps.resource":            "VPS 资源告警",
+	"vps.resource.recover":    "VPS 资源已恢复",
+	"vps.ssh.login":           "VPS SSH 登录",
+	"vps.backup.failed":       "VPS 备份失败",
+	"vps.backup.ok":           "VPS 备份完成",
+	"vps.tls.renew":           "VPS 证书续期",
+	"vps.ed2k.new":            "VPS 新增 ED2K 链接",
+	"vps.test":                "VPS 测试通知",
+	"vps.test.warn":           "VPS 告警测试",
+	"ingest.alert":            "入库告警",
+	"ingest.moved":            "入库完成",
+	"ingest.emby":             "Emby 刷新",
+	"ingest.test":             "入库测试",
+	"jav.strm.filled":         "JAV strm 已补全",
+	"cron.ok":                 "定时任务完成",
+	"cron.failed":             "定时任务失败",
+	"playback.start":          "播放开始",
+	"playback.stop":           "播放停止",
+	"playback.pause":          "播放暂停",
+	"playback.unpause":        "播放继续",
+	"library.new":             "媒体库新增",
+	"system.notificationtest": "系统通知测试",
+}
+
+var sourceLabels = map[string]string{
+	"systemd":     "NAS 系统服务",
+	"vps-systemd": "VPS 系统服务",
+	"nas-docker":  "NAS Docker",
+	"vps-docker":  "VPS Docker",
+	"vps":         "VPS",
+	"ingest":      "入库监控",
+	"cron":        "定时任务",
+	"dvmm-watch":  "DVMM 上传监控",
+	"emby":        "Emby",
+}
+
+var severityLabels = map[string]string{
+	"Error":   "错误",
+	"Warning": "警告",
+	"Info":    "信息",
+}
+
+var resultLabels = map[string]string{
+	"duplicate-suppressed": "重复已抑制",
+	"action-ok":            "动作成功",
+	"action-error":         "动作失败",
+}
+
+func labelFor(m map[string]string, k string) string {
+	if v, ok := m[k]; ok && v != "" {
+		return v
+	}
+	return k
+}
+
 func normalizeSeverity(event, sev string) string {
 	l := strings.ToLower(event)
 	if strings.Contains(l, "failed") || strings.Contains(l, "error") ||
@@ -318,10 +380,10 @@ func handleWebhook(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if ev.Msg != "" && ev.Item != nil && ev.Item.Name != "" && !strings.Contains(ev.Msg, ev.Item.Name) {
-		ev.Msg += "\nitem: " + ev.Item.Name
+		ev.Msg += "\n条目：" + ev.Item.Name
 	}
 	if ev.User != nil && ev.User.Name != "" {
-		ev.Msg += "\nuser: " + ev.User.Name
+		ev.Msg += "\n用户：" + ev.User.Name
 	}
 	now := time.Now()
 	sev := normalizeSeverity(ev.Event, ev.Severity)
@@ -365,20 +427,20 @@ func handleWebhook(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 	}
-	text := fmt.Sprintf("[scripts-panel] [%s] %s", sev, ev.Event)
+	text := fmt.Sprintf("[脚本面板] [%s] %s", labelFor(severityLabels, sev), labelFor(eventLabels, ev.Event))
 	if ev.ID != "" {
-		text += "\nid: " + ev.ID
+		text += "\n对象：" + ev.ID
 	}
 	if ev.Source != "" {
-		text += "\nsource: " + ev.Source
+		text += "\n来源：" + labelFor(sourceLabels, ev.Source)
 	}
 	if ev.Msg != "" {
 		text += "\n" + ev.Msg
 	}
 	if rec.Result != "" {
-		text += "\nresult: " + rec.Result
+		text += "\n结果：" + labelFor(resultLabels, rec.Result)
 	}
-	text += "\ntime: " + rec.Time
+	text += "\n时间：" + rec.Time
 	if len(text) > 3800 {
 		text = text[:3800] + "…"
 	}
