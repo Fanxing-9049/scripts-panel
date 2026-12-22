@@ -9,18 +9,18 @@
 ## 用范本起一个新脚本
 
 ```bash
-mkdir -p /vol1/scripts/jobs/my-job
-cp /vol1/scripts/templates/example.py /vol1/scripts/jobs/my-job/main.py
-chmod 755 /vol1/scripts/jobs/my-job/main.py
+mkdir -p {{SCRIPTS_DIR}}/jobs/my-job
+cp {{SCRIPTS_DIR}}/templates/example.py {{SCRIPTS_DIR}}/jobs/my-job/main.py
+chmod 755 {{SCRIPTS_DIR}}/jobs/my-job/main.py
 # 改 work() 里的逻辑，再写 job.json（id/name/schedule 换成自己的）
 ```
 
 然后在面板点「⤓ 导入脚本」，或：
 
 ```bash
-curl -sS -X POST http://127.0.0.1:8799/api/import \
+curl -sS -X POST http://127.0.0.1:{{PORT}}/api/import \
   -H 'Content-Type: application/json' \
   -d '{"id":"my-job","name":"我的任务","type":"cron","lang":"python","schedule":"0 4 * * *"}'
 ```
 
-细节规范见 `/vol1/scripts/SPEC.md`。
+细节规范见 `{{SCRIPTS_DIR}}/SPEC.md`。

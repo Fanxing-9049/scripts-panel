@@ -1,5 +1,6 @@
 /bin/
 /dist/
+/.run/
 *.exe
 *.test
 *.out

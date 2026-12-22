@@ -5,4 +5,4 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=/vol1/scripts/bin/scripts-panel -config /vol1/scripts/panel.json -alert %i
+ExecStart=/opt/scripts/bin/scripts-panel -config /opt/scripts/panel.json -alert %i

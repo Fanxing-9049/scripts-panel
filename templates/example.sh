@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# scripts-panel 编写范本（Bash）— 符合 /vol1/scripts/SPEC.md v1.0
-# 用法：复制到 /vol1/scripts/jobs/<id>/main.sh，chmod 755，配 job.json 后导入
+# scripts-panel 编写范本（Bash）— 符合 {{SCRIPTS_DIR}}/SPEC.md v1.0
+# 用法：复制到 {{SCRIPTS_DIR}}/jobs/<id>/main.sh，chmod 755，配 job.json 后导入
 set -euo pipefail
 
 running=1

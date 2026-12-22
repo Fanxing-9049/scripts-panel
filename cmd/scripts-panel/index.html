@@ -1204,7 +1204,7 @@ body[data-skin="rock"] #f_preview{border-color:#16293a;background:#0f1c29}
       <div class="abtns"><button class="pri" id="e_save" onclick="saveEdit()">保存</button><button onclick="closeModal()">取消</button></div>
     </div>
     <div id="impform">
-      <div class="ahint">扫描 /vol1/scripts/jobs/ 下未登记的脚本；元数据按 job.json → crontab/systemd 探测 → 这里手填 的顺序取。导入只登记，不会启动脚本。</div>
+      <div class="ahint" id="imp_hint"></div>
       <div id="imp_list"></div>
     </div>
     <i class="mframe"></i><i class="mrecess"></i><i class="mtab"></i><i class="mlatch"></i><i class="mclamp"></i><i class="mstep"></i>
@@ -1215,6 +1215,8 @@ body[data-skin="rock"] #f_preview{border-color:#16293a;background:#0f1c29}
 <script>
 let STATE=null, curLog=null, VIEW='home', EVENTS=[];
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function sdir(){return String((STATE&&STATE.scripts_dir)||'').replace(/\/+$/,'')}
+function jdir(){return sdir()+'/jobs'}
 function toast(msg,err){const t=document.getElementById('toast');t.textContent=msg;t.className='show'+(err?' err':'');clearTimeout(t._h);t._h=setTimeout(()=>t.className='',3500)}
 function badge(it){
   if(it.state==='running') return '<span class="badge b-run"><span class="dot"></span>运行中</span>';
@@ -1247,7 +1249,7 @@ function card(it){
     if(it.managed&&!it.cron_manual) acts.push(`<button onclick="act('${it.id}','${it.cron_paused?'resume':'pause'}')">${it.cron_paused?'启用':'停用'}</button>`);
   }
   acts.push(`<button onclick="openLog('${it.id}','${esc(it.name)}')">日志</button>`);
-  if(it.script && it.script.indexOf('/vol1/scripts/jobs/')===0) acts.push(`<button onclick="openEdit('${it.id}','${esc(it.name)}')">编辑</button>`);
+  if(it.script && sdir() && it.script.indexOf(jdir()+'/')===0) acts.push(`<button onclick="openEdit('${it.id}','${esc(it.name)}')">编辑</button>`);
   acts.push(`<button onclick="hideItem('${it.id}')">移出面板</button>`);
   if(it.managed) acts.push(`<button class="danger" onclick="delItem('${it.id}')">删除</button>`);
   const meta=[];
@@ -1292,6 +1294,8 @@ function fmtSize(n){if(n>=1048576)return (n/1048576).toFixed(1)+'M';if(n>=1024)r
 function render(){
   if(!STATE)return;
   document.getElementById('sub').textContent=`SRC ${STATE.scripts_dir} · SYNC ${STATE.time}`;
+  const ih=document.getElementById('imp_hint');
+  if(ih) ih.textContent=`扫描 ${jdir()}/ 下未登记的脚本；元数据按 job.json → crontab/systemd 探测 → 这里手填 的顺序取。导入只登记，不会启动脚本。`;
   const all=STATE.items||[];
   const items=all.filter(i=>!i.hidden);
   const hidden=all.filter(i=>i.hidden);
@@ -1449,7 +1453,7 @@ async function setItemHidden(id,hide){
 function hideItem(id){setItemHidden(id,true)}
 function unhideItem(id){setItemHidden(id,false)}
 async function delItem(id){
-  if(!confirm(`删除受管脚本 ${id}？\n会先停止它，cron 行同步移除，文件移到 /vol1/scripts/trash/。`))return;
+  if(!confirm(`删除受管脚本 ${id}？\n会先停止它，cron 行同步移除，文件移到 ${sdir()}/trash/。`))return;
   try{const r=await fetch('/api/items?id='+encodeURIComponent(id),{method:'DELETE'});const j=await r.json();
     toast(j.ok?('已删除，文件在 '+(j.trash||'trash')):('删除失败: '+(j.error||'')),!j.ok)}catch(e){toast('删除失败: '+e,true)}
   load();
@@ -1496,7 +1500,7 @@ function syncType(){
   const ext=document.getElementById('f_lang').value==='python'?'main.py':'main.sh';
   const mode={cron:'定时执行（写入 root crontab 的 sp-jobs 标记块）',process:'手动启停（面板后台拉起）',systemd:'常驻服务（生成 sp-'+id+'.service）'}[t];
   const tpl=document.getElementById('f_tpl').value==='example'?'编写范本（example.py/sh）':'最小骨架';
-  document.getElementById('f_hint').textContent=`将创建 /vol1/scripts/jobs/${id}/${ext}，模板：${tpl}，日志 /vol1/scripts/logs/${id}.log；方式：${mode}。新建后默认不启动。`;
+  document.getElementById('f_hint').textContent=`将创建 ${jdir()}/${id}/${ext}，模板：${tpl}，日志 ${sdir()}/logs/${id}.log；方式：${mode}。新建后默认不启动。`;
   clearTimeout(window._prevT); window._prevT=setTimeout(refreshPreview,200);
 }
 async function refreshPreview(){

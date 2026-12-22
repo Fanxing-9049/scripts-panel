@@ -585,14 +585,45 @@ func writeJSON(w http.ResponseWriter, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
+func defaultConfigPath() string {
+	if root := strings.TrimSpace(os.Getenv("SP_ROOT")); root != "" {
+		if abs, err := filepath.Abs(root); err == nil {
+			root = abs
+		}
+		return filepath.Join(root, "panel.json")
+	}
+	if exe, err := os.Executable(); err == nil {
+		if real, err := filepath.EvalSymlinks(exe); err == nil {
+			exe = real
+		}
+		p := filepath.Join(filepath.Dir(filepath.Dir(exe)), "panel.json")
+		if _, err := os.Stat(p); err == nil {
+			return p
+		}
+	}
+	if _, err := os.Stat("panel.json"); err == nil {
+		return "panel.json"
+	}
+	return "panel.json"
+}
+
 func main() {
 	var listen string
 	var alertUnit, alertMsg string
-	flag.StringVar(&cfgPath, "config", "/vol1/scripts/panel.json", "配置文件路径")
+	flag.StringVar(&cfgPath, "config", "", "配置文件路径（默认：$SP_ROOT/panel.json，或二进制上级目录/panel.json）")
 	flag.StringVar(&listen, "listen", "", "监听地址，如 :8799（默认取配置里的 port）")
 	flag.StringVar(&alertUnit, "alert", "", "发送 systemd 失败告警（传入 unit 名）")
 	flag.StringVar(&alertMsg, "alert-msg", "", "告警附加信息")
 	flag.Parse()
+
+	if strings.TrimSpace(cfgPath) == "" {
+		cfgPath = defaultConfigPath()
+	}
+	absCfg, err := filepath.Abs(cfgPath)
+	if err != nil {
+		log.Fatalf("解析配置路径失败: %v", err)
+	}
+	cfgDir := filepath.Dir(absCfg)
 
 	b, err := os.ReadFile(cfgPath)
 	if err != nil {
@@ -601,19 +632,31 @@ func main() {
 	if err := json.Unmarshal(b, &cfg); err != nil {
 		log.Fatalf("解析配置失败: %v", err)
 	}
+	if strings.TrimSpace(cfg.ScriptsDir) == "" {
+		log.Fatalf("配置缺少 scripts_dir: %s", cfgPath)
+	}
+	if !filepath.IsAbs(cfg.ScriptsDir) {
+		cfg.ScriptsDir = filepath.Join(cfgDir, cfg.ScriptsDir)
+	}
+	cfg.ScriptsDir = filepath.Clean(cfg.ScriptsDir)
 	if cfg.BackupDir == "" {
 		cfg.BackupDir = filepath.Join(cfg.ScriptsDir, "backups")
+	} else if !filepath.IsAbs(cfg.BackupDir) {
+		cfg.BackupDir = filepath.Join(cfgDir, cfg.BackupDir)
+	}
+	cfg.BackupDir = filepath.Clean(cfg.BackupDir)
+	if cfg.WebhookConfig != "" && !filepath.IsAbs(cfg.WebhookConfig) {
+		cfg.WebhookConfig = filepath.Join(cfgDir, cfg.WebhookConfig)
+	}
+	if cfg.Port == 0 {
+		cfg.Port = 8799
 	}
 	if alertUnit != "" {
 		runAlert(alertUnit, alertMsg)
 		return
 	}
 	if listen == "" {
-		port := cfg.Port
-		if port == 0 {
-			port = 8799
-		}
-		listen = fmt.Sprintf(":%d", port)
+		listen = fmt.Sprintf(":%d", cfg.Port)
 	}
 
 	mux := http.NewServeMux()

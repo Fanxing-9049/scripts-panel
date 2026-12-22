@@ -7,5 +7,5 @@
   "lang": "python",
   "venv": false,
   "env": {},
-  "log": "/vol1/scripts/logs/my-job.log"
+  "log": "{{SCRIPTS_DIR}}/logs/my-job.log"
 }

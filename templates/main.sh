@@ -2,7 +2,7 @@
 # scripts-panel 通配模板（Bash）
 # 用法：main.sh --once  → 跑一轮就退出（cron，自动 flock 防重叠）
 #       main.sh         → 前台常驻循环（process / systemd）
-# 日志：只打印到 stdout/stderr，由面板 / cron / systemd 重定向到 /vol1/scripts/logs/<id>.log
+# 日志：只打印到 stdout/stderr，由面板 / cron / systemd 重定向到 {{SCRIPTS_DIR}}/logs/<id>.log
 set -euo pipefail
 
 running=1

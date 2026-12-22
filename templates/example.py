@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""scripts-panel 编写范本（Python）— 符合 /vol1/scripts/SPEC.md v1.0
+"""scripts-panel 编写范本（Python）— 符合 {{SCRIPTS_DIR}}/SPEC.md v1.0
 
 怎么用：
-  1) 复制本文件到 /vol1/scripts/jobs/<id>/main.py（<id> 换成你的任务名）
+  1) 复制本文件到 {{SCRIPTS_DIR}}/jobs/<id>/main.py（<id> 换成你的任务名）
   2) 同目录放一个 job.json（见 templates/example_job.json），改 id/name/schedule
   3) 在面板点「⤓ 导入脚本」；或直接手工导入：
-     curl -X POST http://127.0.0.1:8799/api/import -H 'Content-Type: application/json' \
+     curl -X POST http://127.0.0.1:{{PORT}}/api/import -H 'Content-Type: application/json' \
        -d '{"id":"<id>","type":"cron","lang":"python","schedule":"0 4 * * *"}'
-  4) 日志统一落 /vol1/scripts/logs/<id>.log（由面板/cron/systemd 重定向）
+  4) 日志统一落 {{SCRIPTS_DIR}}/logs/<id>.log（由面板/cron/systemd 重定向）
 
 规范要点（照抄即可）：
   - 入口固定 main.py，支持 --once（跑一轮退出）和常驻（前台循环）两种模式

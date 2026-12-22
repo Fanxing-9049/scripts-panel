@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -60,10 +61,10 @@ func stopPattern(it Item) string {
 
 func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 
-func jobsDir() string   { return filepath.Join(cfg.ScriptsDir, "jobs") }
-func logsDir() string   { return filepath.Join(cfg.ScriptsDir, "logs") }
-func trashDir() string  { return filepath.Join(cfg.ScriptsDir, "trash") }
-func unitDir() string   { return "/etc/systemd/system" }
+func jobsDir() string  { return filepath.Join(cfg.ScriptsDir, "jobs") }
+func logsDir() string  { return filepath.Join(cfg.ScriptsDir, "logs") }
+func trashDir() string { return filepath.Join(cfg.ScriptsDir, "trash") }
+func unitDir() string  { return "/etc/systemd/system" }
 
 // saveConfig 原子写 panel.json（tmp + rename），保留上一份 .bak
 func saveConfig() error {
@@ -159,7 +160,7 @@ func syncCronBlock() error {
 	return nil
 }
 
-func pyTemplate(name, desc, id string, once bool) string {
+func pyTemplate(name, desc, id string, once bool, logPath string) string {
 	body := `        while running:
             # TODO: 在这里写你的逻辑
             log("INFO tick")
@@ -175,7 +176,7 @@ func pyTemplate(name, desc, id string, once bool) string {
 	}
 	return fmt.Sprintf(`#!/usr/bin/env python3
 """%s — %s
-由 scripts-panel 创建；日志: /vol1/scripts/logs/%s.log
+由 scripts-panel 创建；日志: %s
 用法：--once 跑一轮退出（cron，自动加锁）；不带参数前台常驻
 """
 import fcntl, os, signal, sys, time
@@ -222,10 +223,10 @@ def main():
 
 if __name__ == "__main__":
     main()
-`, name, desc, id, body)
+`, name, desc, logPath, body)
 }
 
-func shTemplate(name, desc, id string, once bool) string {
+func shTemplate(name, desc, id string, once bool, logPath string) string {
 	loop := ""
 	if !once {
 		loop = `trap 'running=0' TERM INT
@@ -242,7 +243,7 @@ log "INFO tick"
 	}
 	return fmt.Sprintf(`#!/usr/bin/env bash
 # %s — %s
-# 由 scripts-panel 创建；日志: /vol1/scripts/logs/%s.log
+# 由 scripts-panel 创建；日志: %s
 # 用法：--once 跑一轮退出（cron，自动加锁）；不带参数前台常驻
 set -euo pipefail
 running=1
@@ -260,7 +261,25 @@ if [ "$once" = "1" ]; then
 fi
 log "INFO start"
 %slog "INFO done"
-`, name, desc, id, loop)
+`, name, desc, logPath, loop)
+}
+
+func renderTemplate(s string) string {
+	port := cfg.Port
+	if port == 0 {
+		port = 8799
+	}
+	s = strings.ReplaceAll(s, "{{SCRIPTS_DIR}}", cfg.ScriptsDir)
+	s = strings.ReplaceAll(s, "{{PORT}}", strconv.Itoa(port))
+	return s
+}
+
+func readTemplate(path string) (string, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	return renderTemplate(string(b)), nil
 }
 
 func systemdUnit(name, dir, execStart, logPath string) string {
@@ -373,26 +392,27 @@ func createItem(w http.ResponseWriter, r *http.Request) {
 	}
 
 	once := req.Type == "cron"
+	logPath := filepath.Join(logsDir(), req.ID+".log")
 	fileName := "main.py"
 	var content string
 	if req.Lang == "python" {
-		content = pyTemplate(req.Name, req.Desc, req.ID, once)
+		content = pyTemplate(req.Name, req.Desc, req.ID, once, logPath)
 	} else {
 		fileName = "main.sh"
-		content = shTemplate(req.Name, req.Desc, req.ID, once)
+		content = shTemplate(req.Name, req.Desc, req.ID, once, logPath)
 	}
 	if req.Template == "example" {
 		tpl := filepath.Join(cfg.ScriptsDir, "templates", "example.py")
 		if req.Lang == "bash" {
 			tpl = filepath.Join(cfg.ScriptsDir, "templates", "example.sh")
 		}
-		b, err := os.ReadFile(tpl)
+		text, err := readTemplate(tpl)
 		if err != nil {
 			_ = os.RemoveAll(cleanDir)
 			writeJSON(w, map[string]any{"ok": false, "error": "读取范本失败: " + err.Error()})
 			return
 		}
-		content = string(b)
+		content = text
 	}
 	scriptPath := filepath.Join(cleanDir, fileName)
 	runBin := "/usr/bin/python3 " + shellQuote(scriptPath)
@@ -409,7 +429,6 @@ func createItem(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = os.Chmod(scriptPath, 0o755)
 
-	logPath := filepath.Join(logsDir(), req.ID+".log")
 	runCmdStr := fmt.Sprintf("cd %s && %s >> %s 2>&1", shellQuote(cleanDir), runBin, shellQuote(logPath))
 
 	it := Item{
@@ -613,20 +632,21 @@ func handleTemplate(w http.ResponseWriter, r *http.Request) {
 		if lang == "bash" {
 			f = filepath.Join(cfg.ScriptsDir, "templates", "example.sh")
 		}
-		b, err := os.ReadFile(f)
+		text, err := readTemplate(f)
 		if err != nil {
 			writeJSON(w, map[string]any{"ok": false, "error": "读取范本失败: " + err.Error()})
 			return
 		}
-		writeJSON(w, map[string]any{"ok": true, "text": string(b)})
+		writeJSON(w, map[string]any{"ok": true, "text": text})
 		return
 	}
 	once := q.Get("type") == "cron"
+	logPath := filepath.Join(logsDir(), id+".log")
 	if lang == "bash" {
-		writeJSON(w, map[string]any{"ok": true, "text": shTemplate(name, q.Get("desc"), id, once)})
+		writeJSON(w, map[string]any{"ok": true, "text": shTemplate(name, q.Get("desc"), id, once, logPath)})
 		return
 	}
-	writeJSON(w, map[string]any{"ok": true, "text": pyTemplate(name, q.Get("desc"), id, once)})
+	writeJSON(w, map[string]any{"ok": true, "text": pyTemplate(name, q.Get("desc"), id, once, logPath)})
 }
 
 // setCronPaused 停用 / 启用受管 cron 条目（只改标记块里的行，加 # sp-paused 注释）

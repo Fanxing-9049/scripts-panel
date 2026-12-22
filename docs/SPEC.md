@@ -2,12 +2,12 @@
 
 状态：v1.0。适用于通过面板新建或导入的脚本；已有的旧脚本可以继续手工管理，不强制迁移。
 
-> 本文档默认安装根目录为 `/vol1/scripts`（面板配置 `panel.json` 的 `scripts_dir` 可改；改后文中的 `/vol1/scripts` 相应替换）。
+> 本文档默认安装根目录为 `/opt/scripts`（面板配置 `panel.json` 的 `scripts_dir` 可改；改后文中的 `/opt/scripts` 相应替换）。
 
 ## 1. 目录布局（唯一）
 
 ```
-/vol1/scripts/
+/opt/scripts/
 ├── jobs/<id>/
 │   ├── main.py | main.sh   # 入口，文件名固定
 │   ├── job.json            # 清单（面板创建时自动写；导入必读）
@@ -42,7 +42,7 @@
 
 ## 3. 日志（强制）
 
-- 只往 stdout/stderr 打印，不自己写日志文件；由 cron / systemd / 面板重定向到 `/vol1/scripts/logs/<id>.log`。
+- 只往 stdout/stderr 打印，不自己写日志文件；由 cron / systemd / 面板重定向到 `/opt/scripts/logs/<id>.log`。
 - 每行格式 `YYYY-MM-DD HH:MM:SS LEVEL 内容`，`LEVEL` 用 `INFO` / `WARN` / `ERROR`（面板按此高亮）。
 - 单轮输出控制在 10MB 以内，超了打摘要。
 
@@ -64,21 +64,21 @@
   "lang": "python",
   "venv": false,
   "env": {},
-  "log": "/vol1/scripts/logs/log-clean.log"
+  "log": "/opt/scripts/logs/log-clean.log"
 }
 ```
 
 - `type`：`cron` | `process` | `systemd`；`lang`：`python` | `bash`。
 - `schedule`：`type=cron` 必填，标准 5 段。
-- `log` 可省略，默认 `/vol1/scripts/logs/<id>.log`。
+- `log` 可省略，默认 `/opt/scripts/logs/<id>.log`。
 - **面板创建脚本时自动生成 job.json**；导入时读一次并写入 `panel.json`，之后运行配置只改 `panel.json`（面板界面/API），job.json 仅作迁移与再导入的清单。
 
 ## 6. 调度注册（强制）
 
 - **cron**：只写 root crontab 末尾 `# >>> sp-jobs (scripts-panel managed) >>>` … `# <<< sp-jobs <<<` 标记块，命令模板：
-  `schedule  cd '/vol1/scripts/jobs/<id>' && /usr/bin/python3 '/vol1/scripts/jobs/<id>/main.py' --once >> '/vol1/scripts/logs/<id>.log' 2>&1`
+  `schedule  cd '/opt/scripts/jobs/<id>' && /usr/bin/python3 '/opt/scripts/jobs/<id>/main.py' --once >> '/opt/scripts/logs/<id>.log' 2>&1`
   块外内容逐字保留；写前自动备份 crontab。
-- **systemd**：unit 固定 `/etc/systemd/system/sp-<id>.service`，`ExecStart` 指向入口，`StandardOutput/Error=append:/vol1/scripts/logs/<id>.log`，`Restart=on-failure`；新建不 enable，首次点「启动」自动 enable。
+- **systemd**：unit 固定 `/etc/systemd/system/sp-<id>.service`，`ExecStart` 指向入口，`StandardOutput/Error=append:/opt/scripts/logs/<id>.log`，`Restart=on-failure`；新建不 enable，首次点「启动」自动 enable。
 - **process**：`match` 为入口绝对路径；启动命令带 `cd jobs/<id>` 和日志重定向；停止 `pkill -f` 该绝对路径。
 
 ## 7. 导入规则
@@ -95,6 +95,6 @@
 
 ## 9. 模板
 
-- `/vol1/scripts/templates/main.py`、`main.sh`：最小骨架（`--once` 自动加锁、可中断常驻循环、日志格式）。
-- `/vol1/scripts/templates/example.py`、`example.sh`、`example_job.json`：**编写范本**（可直接复制成 `jobs/<id>/main.py`；带 `.env` 加载、`state.json` 持久化、`--once`/常驻双模式、flock、错误退出码、`job.json` 样例）。
+- `/opt/scripts/templates/main.py`、`main.sh`：最小骨架（`--once` 自动加锁、可中断常驻循环、日志格式）。
+- `/opt/scripts/templates/example.py`、`example.sh`、`example_job.json`：**编写范本**（可直接复制成 `jobs/<id>/main.py`；带 `.env` 加载、`state.json` 持久化、`--once`/常驻双模式、flock、错误退出码、`job.json` 样例）。
 - `scripts-panel` 内嵌模板与本文件保持一致，新建脚本直接产出合规骨架。
